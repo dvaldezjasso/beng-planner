@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>UCSD BENG Curriculum Planner</title>
+<style>
+:root {
+  --bg:#f8fafc; --card:#fff; --border:#cbd5e1; --text:#0f172a; --muted:#475569;
+  --warn:#92400e; --warnbg:#fffbeb; --ok:#065f46; --okbg:#ecfdf5;
+}
+* { box-sizing:border-box; }
+body { margin:0; font-family:Arial, Helvetica, sans-serif; background:var(--bg); color:var(--text); }
+.wrap { max-width:1500px; margin:0 auto; padding:24px; }
+h1 { margin:0 0 6px 0; font-size:32px; }
+.sub { color:var(--muted); line-height:1.45; margin-bottom:18px; max-width:1100px; }
+.toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:16px; }
+input, select, button {
+  padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:#fff; font-size:14px;
+}
+button { cursor:pointer; font-weight:600; }
+.layout { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:18px; align-items:start; }
+.grid { display:grid; grid-template-columns:repeat(3, minmax(280px, 1fr)); gap:18px; }
+.col-title { margin:0 0 10px 0; position:sticky; top:0; background:var(--bg); padding:8px 0; z-index:2; }
+.panel {
+  background:var(--card); border:1px solid var(--border); border-radius:16px; padding:12px; min-height:220px; margin-bottom:14px;
+  box-shadow:0 1px 3px rgba(0,0,0,.04);
+}
+.panel.drag-over { outline:2px dashed #2563eb; outline-offset:2px; }
+.panel-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+.units { font-size:12px; color:var(--muted); background:#eef2ff; padding:4px 8px; border-radius:999px; }
+.course {
+  border:1px solid var(--border); border-radius:14px; padding:10px; margin-bottom:8px; background:#fff;
+  cursor:grab; box-shadow:0 1px 2px rgba(0,0,0,.03);
+}
+.course[data-type="beng"] { background:#f5f3ff; }
+.course[data-type="design"] { background:#fff1f2; }
+.course[data-type="support"] { background:#eff6ff; }
+.course[data-type="elective"] { background:#fff7ed; }
+.course[data-type="seminar"] { background:#f8fafc; }
+.code { font-weight:700; margin-bottom:4px; }
+.name { font-size:14px; line-height:1.35; }
+.meta { display:flex; justify-content:space-between; gap:10px; color:var(--muted); font-size:12px; margin-top:6px; }
+.banner { border-radius:14px; padding:12px 14px; margin-bottom:14px; line-height:1.45; }
+.warn { background:var(--warnbg); border:1px solid #f59e0b; color:var(--warn); }
+.ok { background:var(--okbg); border:1px solid #86efac; color:var(--ok); }
+.legend { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 16px 0; }
+.pill { border:1px solid var(--border); background:#fff; border-radius:999px; padding:6px 10px; font-size:12px; }
+.empty { color:var(--muted); text-align:center; border:1px dashed var(--border); border-radius:12px; padding:18px; }
+.small { font-size:12px; color:var(--muted); }
+.bank { position:sticky; top:16px; }
+.bank-list { max-height:70vh; overflow:auto; padding-right:4px; }
+.bank-item { border:1px solid var(--border); border-radius:14px; padding:10px; margin-bottom:8px; background:#fff; }
+.bank-item.placed { opacity:.62; }
+.bank-actions { display:flex; gap:8px; margin-top:8px; }
+.bank-actions button { padding:8px 10px; font-size:12px; border-radius:8px; }
+.remove-btn { margin-top:8px; width:100%; font-size:12px; padding:8px 10px; border-radius:8px; background:#fff; }
+.move-error { background:#fef2f2; border:1px solid #f87171; color:#991b1b; }
+@media (max-width: 1240px) { .layout { grid-template-columns:1fr; } .bank { position:static; } }
+@media (max-width: 980px) { .grid { grid-template-columns:1fr; } }
+
+.locked-course {
+  cursor: not-allowed !important;
+  position: relative;
+  border-style: solid;
+}
+.locked-course::after {
+  content: "Required";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+  background: #e2e8f0;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 3px 8px;
+}
+.flex-course::after {
+  content: "Flexible";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #9a3412;
+  background: #ffedd5;
+  border: 1px solid #fdba74;
+  border-radius: 999px;
+  padding: 3px 8px;
+}
+.course {
+  position: relative;
+  padding-right: 84px;
+}
+.course.locked-course:hover {
+  box-shadow: 0 0 0 1px rgba(148,163,184,.35), 0 1px 2px rgba(0,0,0,.03);
+}
+.course.flex-course {
+  cursor: grab;
+}
+.course .lock-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>UCSD Bioengineering Curriculum Planner</h1>
+<div class="sub">This modular planner is a tool to plan for full-filling Bioengineering-Bioengineering program at UC San Diego.</div>
+<div class="toolbar">
+<input id="search" placeholder="Filter by code or title" type="text"/>
+<select id="filterType">
+<option value="all">All course groups</option>
+<option value="beng">BENG core</option>
+<option value="design">Design sequence</option>
+<option value="support">Math / science / MAE / PHYS</option>
+<option value="elective">Electives</option>
+<option value="seminar">Seminar</option>
+</select>
+<button id="resetBtn">Reset to default plan</button>
+<button id="jsonBtn">Download JSON</button>
+</div>
+<div class="legend">
+<div class="pill">Blue: support courses</div>
+<div class="pill">Purple: BENG core</div>
+<div class="pill">Pink: design sequence</div>
+<div class="pill">Orange: electives</div>
+<div class="pill">Gray tag: Required</div><div class="pill">Orange tag: Elective/GE</div></div>
+<div id="status"></div>
+<div class="layout">
+<div class="grid" id="app"><div style="display:contents;"><div style="font-weight:bold; text-align:center; padding:6px 0;">Fall</div><div style="font-weight:bold; text-align:center; padding:6px 0;">Winter</div><div style="font-weight:bold; text-align:center; padding:6px 0;">Spring</div></div></div>
+<aside class="panel bank">
+<div class="panel-head">
+<span><strong>Course bank</strong></span>
+<span class="units" id="bankCount"></span>
+</div>
+<div class="small" style="margin-bottom:10px; line-height:1.45;">All catalog courses are listed here. Remove a course from the plan to return it to the bank, then drag or add it back into a valid quarter.</div>
+<div class="bank-list" id="bank"></div>
+</aside>
+</div>
+</div>
+<script>
+const years = ["Year 1","Year 2","Year 3","Year 4"];
+const quarters = ["Fall","Winter","Spring"];
+const quarterCode = {Fall:"F", Winter:"W", Spring:"S"};
+
+const courseCatalog = [{"id": "math20a", "code": "MATH 20A", "name": "Calculus for Science and Engineering", "units": 4, "offered": ["F", "W"], "type": "support", "planned": {"year": "Year 1", "quarter": "Fall"}}, {"id": "chem6a", "code": "CHEM 6A", "name": "General Chemistry I", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 1", "quarter": "Fall"}}, {"id": "beng1", "code": "BENG 1", "name": "Introduction to Bioengineering", "units": 2, "offered": ["F", "W"], "type": "beng", "planned": {"year": "Year 1", "quarter": "Fall"}}, {"id": "math20b", "code": "MATH 20B", "name": "Calculus for Science and Engineering", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 1", "quarter": "Winter"}}, {"id": "chem6b", "code": "CHEM 6B", "name": "General Chemistry II", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 1", "quarter": "Winter"}}, {"id": "phys2a", "code": "PHYS 2A", "name": "Physics—Mechanics", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 1", "quarter": "Winter"}}, {"id": "math20c", "code": "MATH 20C or 31BH", "name": "Calculus and Analytic Geometry for Science and Engineering", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 1", "quarter": "Spring"}}, {"id": "phys2b", "code": "PHYS 2B", "name": "Physics—Electricity and Magnetism", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 1", "quarter": "Spring"}}, {"id": "phys2bl", "code": "PHYS 2BL", "name": "Physics Laboratory—Mechanics", "units": 2, "offered": ["S"], "type": "support", "planned": {"year": "Year 1", "quarter": "Spring"}}, {"id": "bild1", "code": "BILD 1", "name": "The Cell", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 1", "quarter": "Spring"}}, {"id": "phys2c", "code": "PHYS 2C", "name": "Physics—Fluids, Waves, Thermodynamics, and Optics", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 2", "quarter": "Fall"}}, {"id": "phys2cl", "code": "PHYS 2CL", "name": "Physics Laboratory—Electricity and Magnetism", "units": 2, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 2", "quarter": "Fall"}}, {"id": "math18", "code": "MATH 18 or 31AH", "name": "Linear Algebra", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 2", "quarter": "Fall"}}, {"id": "chem7l", "code": "CHEM 7L", "name": "General Chemistry Laboratory", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 2", "quarter": "Fall"}}, {"id": "mae8", "code": "MAE 8", "name": "MATLAB Programming for Engineers", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 2", "quarter": "Winter"}}, {"id": "math20d", "code": "MATH 20D", "name": "Introduction to Differential Equations", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 2", "quarter": "Winter"}}, {"id": "beng140a", "code": "BENG 140A", "name": "Bioengineering Physiology", "units": 4, "offered": ["W"], "type": "beng", "planned": {"year": "Year 2", "quarter": "Winter"}}, {"id": "mae40", "code": "MAE 40", "name": "Linear Circuits", "units": 4, "offered": ["F", "W"], "type": "support", "planned": {"year": "Year 2", "quarter": "Winter"}}, {"id": "mae3", "code": "MAE 3", "name": "Introduction to Mechanical Design", "units": 4, "offered": ["F", "S"], "type": "support", "planned": {"year": "Year 2", "quarter": "Spring"}}, {"id": "beng100", "code": "BENG 100", "name": "Introduction to Probability and Statistics for Bioengineers", "units": 4, "offered": ["F", "S", "Su"], "type": "beng", "planned": {"year": "Year 2", "quarter": "Spring"}}, {"id": "math20e", "code": "MATH 20E", "name": "Vector Calculus", "units": 4, "offered": ["F", "W", "S"], "type": "support", "planned": {"year": "Year 2", "quarter": "Spring"}}, {"id": "beng140b", "code": "BENG 140B", "name": "Bioengineering Physiology", "units": 4, "offered": ["S"], "type": "beng", "planned": {"year": "Year 2", "quarter": "Spring"}}, {"id": "mae107", "code": "MAE 107", "name": "Computational Methods in Engineering", "units": 4, "offered": ["F", "S"], "type": "support", "planned": {"year": "Year 3", "quarter": "Fall"}}, {"id": "beng110", "code": "BENG 110", "name": "Musculoskeletal Biomechanics", "units": 4, "offered": ["F"], "type": "beng", "planned": {"year": "Year 3", "quarter": "Fall"}}, {"id": "beng152", "code": "BENG 152", "name": "Biosystems Engineering Laboratory", "units": 4, "offered": ["W"], "type": "beng", "planned": {"year": "Year 3", "quarter": "Winter"}}, {"id": "beng122a", "code": "BENG 122A", "name": "Biosystems and Control", "units": 4, "offered": ["F"], "type": "beng", "planned": {"year": "Year 3", "quarter": "Fall"}}, {"id": "beng112a", "code": "BENG 112A", "name": "Soft Tissue Biomechanics", "units": 4, "offered": ["W"], "type": "beng", "planned": {"year": "Year 3", "quarter": "Winter"}}, {"id": "beng186b", "code": "BENG 186B", "name": "Principles of Bioinstrumentation Design", "units": 4, "offered": ["W"], "type": "beng", "planned": {"year": "Year 3", "quarter": "Winter"}}, {"id": "beng130", "code": "BENG 130", "name": "Biotechnology Thermodynamics and Kinetics", "units": 4, "offered": ["W"], "type": "beng", "planned": {"year": "Year 3", "quarter": "Winter"}}, {"id": "beng112b", "code": "BENG 112B", "name": "Fluid and Cell Biomechanics", "units": 4, "offered": ["S"], "type": "beng", "planned": {"year": "Year 3", "quarter": "Spring"}}, {"id": "beng103b", "code": "BENG 103B", "name": "Bioengineering Mass Transfer", "units": 4, "offered": ["S"], "type": "beng", "planned": {"year": "Year 3", "quarter": "Spring"}}, {"id": "beng172", "code": "BENG 172", "name": "Bioengineering Laboratory", "units": 4, "offered": ["S"], "type": "beng", "planned": {"year": "Year 3", "quarter": "Spring"}}, {"id": "beng187a", "code": "BENG 187A", "name": "Bioengineering Design Project: Planning", "units": 1, "offered": ["S"], "type": "design", "planned": {"year": "Year 3", "quarter": "Spring"}}, {"id": "mae150", "code": "MAE 150", "name": "Computer-Aided Engineering Design", "units": 4, "offered": ["F", "S"], "type": "support", "planned": {"year": "Year 4", "quarter": "Fall"}}, {"id": "beng188a", "code": "BENG 188A", "name": "Design Development in Bioengineering", "units": 3, "offered": ["F"], "type": "design", "planned": {"year": "Year 4", "quarter": "Fall"}}, {"id": "beng187b", "code": "BENG 187B", "name": "Bioengineering Design Project: Development", "units": 1, "offered": ["F"], "type": "design", "planned": {"year": "Year 4", "quarter": "Fall"}}, {"id": "beng188b", "code": "BENG 188B", "name": "Design Implementation in Bioengineering", "units": 3, "offered": ["W"], "type": "design", "planned": {"year": "Year 4", "quarter": "Winter"}}, {"id": "beng187c", "code": "BENG 187C", "name": "Bioengineering Design Project: Implementation", "units": 1, "offered": ["W"], "type": "design", "planned": {"year": "Year 4", "quarter": "Winter"}}, {"id": "tech1", "code": "Technical Elective", "name": "Technical Elective", "units": 4, "offered": ["W", "S"], "type": "elective", "planned": {"year": "Year 4", "quarter": "Winter"}}, {"id": "beng191", "code": "BENG 191/291", "name": "Senior Seminar I: Professional Issues in Bioengineering", "units": 2, "offered": ["W"], "type": "seminar", "planned": {"year": "Year 4", "quarter": "Winter"}}, {"id": "beng187d", "code": "BENG 187D", "name": "Bioengineering Design Project: Presentation", "units": 1, "offered": ["S"], "type": "design", "planned": {"year": "Year 4", "quarter": "Spring"}}, {"id": "tech2", "code": "Technical Elective", "name": "Technical Elective", "units": 4, "offered": ["W", "S"], "type": "elective", "planned": {"year": "Year 4", "quarter": "Spring"}}, {"id": "beng125", "code": "BENG 125", "name": "Modeling and Computation in Bioengineering", "units": 4, "offered": ["S"], "type": "beng", "planned": {"year": "Year 4", "quarter": "Spring"}}, {"id": "beng186a", "code": "BENG 186A", "name": "Principles of Biomaterials Design", "units": 4, "offered": ["S"], "type": "beng", "planned": {"year": "Year 4", "quarter": "Spring"}}];
+const prereqs = [["math20a", "math20b"], ["math20b", "math20c"], ["phys2a", "phys2b"], ["phys2b", "phys2c"], ["chem6a", "chem6b"], ["math20c", "math18"], ["math18", "math20d"], ["math20d", "math20e"], ["beng1", "beng140a"], ["chem6b", "chem7l"], ["beng140a", "beng140b"], ["math18", "beng100"], ["math20c", "beng100"], ["math20d", "beng110"], ["math20e", "beng110"], ["math18", "beng110"], ["phys2a", "beng110"], ["phys2bl", "beng110"], ["beng110", "beng112a"], ["beng112a", "beng112b"], ["beng112a", "beng103b"], ["mae40", "beng122a"], ["math20d", "beng130"], ["chem6b", "beng130"], ["phys2a", "beng130"], ["phys2b", "beng130"], ["phys2c", "beng130"], ["chem6b", "beng140a"], ["phys2a", "beng140a"], ["phys2b", "beng140a"], ["phys2c", "beng140a"], ["bild1", "beng140a"], ["chem6a", "beng140b"], ["phys2a", "beng140b"], ["phys2b", "beng140b"], ["bild1", "beng140b"], ["mae40", "beng152"], ["mae40", "beng186b"], ["bild1", "beng186a"], ["beng130", "beng186a"], ["beng112a", "beng187a"], ["beng152", "beng187a"], ["beng187a", "beng187b"], ["beng187b", "beng187c"], ["beng187c", "beng187d"], ["beng187a", "beng188a"], ["beng188a", "beng188b"], ["beng122a", "beng125"]];
+
+function deepClone(x) { return JSON.parse(JSON.stringify(x)); }
+
+function buildDefaultPlan() {
+  const plan = {};
+  years.forEach(y => {
+    plan[y] = {};
+    quarters.forEach(q => plan[y][q] = []);
+  });
+  courseCatalog.forEach(course => {
+    plan[course.planned.year][course.planned.quarter].push(deepClone(course));
+  });
+  return plan;
+}
+
+let plan = buildDefaultPlan();
+let draggingId = null;
+let dragSource = null;
+let searchText = "";
+let filterType = "all";
+let lastMoveError = "";
+
+function units(courses) {
+  return courses.reduce((s, c) => s + (c.units || 0), 0);
+}
+
+function getQuarterIndex(year, quarter) {
+  return years.indexOf(year) * quarters.length + quarters.indexOf(quarter);
+}
+
+function findCourse(courseId, planObj = plan) {
+  for (const year of years) {
+    for (const quarter of quarters) {
+      const idx = planObj[year][quarter].findIndex(c => c.id === courseId);
+      if (idx !== -1) return { year, quarter, idx, course: planObj[year][quarter][idx] };
+    }
+  }
+  return null;
+}
+
+function clonePlan(planObj) {
+  return JSON.parse(JSON.stringify(planObj));
+}
+function isPlaced(courseId, planObj = plan) {
+  return !!findCourse(courseId, planObj);
+}
+
+function unplacedCourses(planObj = plan) {
+  return courseCatalog.filter(c => !isPlaced(c.id, planObj));
+}
+
+function addCourseToPlan(courseId, targetYear, targetQuarter) {
+  const template = courseCatalog.find(c => c.id === courseId);
+  if (!template) {
+    lastMoveError = "Course not found in catalog.";
+    render();
+    return;
+  }
+  if (isPlaced(courseId, plan)) {
+    lastMoveError = `${template.code} is already in the plan.`;
+    render();
+    return;
+  }
+
+  const targetQuarterCode = quarterCode[targetQuarter];
+  const allowed = template.offered || [];
+  if (!allowed.includes(targetQuarterCode)) {
+    lastMoveError = `${template.code} cannot be added to ${targetQuarter}; it is only offered in ${allowed.join("/")}.`;
+    render();
+    return;
+  }
+
+  const nextPlan = clonePlan(plan);
+  nextPlan[targetYear][targetQuarter].push(deepClone(template));
+  const issues = listIssues(nextPlan);
+  if (issues.length > 0) {
+    const relevant = issues.filter(i => i.courseId === courseId || i.pre === courseId || i.post === courseId);
+    const shown = relevant.length > 0 ? relevant[0] : issues[0];
+    lastMoveError = shown.message;
+    render();
+    return;
+  }
+
+  plan = nextPlan;
+  lastMoveError = "";
+  render();
+}
+
+function removeCourse(courseId) {
+  const located = findCourse(courseId, plan);
+  if (!located) return;
+  const nextPlan = clonePlan(plan);
+  const spot = findCourse(courseId, nextPlan);
+  nextPlan[spot.year][spot.quarter].splice(spot.idx, 1);
+  plan = nextPlan;
+  lastMoveError = "";
+  render();
+}
+
+
+function listIssues(planObj = plan) {
+  const issues = [];
+  const locations = {};
+
+  for (const year of years) {
+    for (const quarter of quarters) {
+      for (const c of planObj[year][quarter]) {
+        locations[c.id] = { year, quarter, idx: getQuarterIndex(year, quarter), course: c };
+        const allowed = c.offered || [];
+        const qcode = quarterCode[quarter];
+        if (!allowed.includes(qcode)) {
+          issues.push({
+            type: "offering",
+            courseId: c.id,
+            message: `${c.code} cannot be placed in ${quarter}; it is only offered in ${allowed.join("/")}.`
+          });
+        }
+      }
+    }
+  }
+
+  for (const [pre, post] of prereqs) {
+    if (locations[pre] && locations[post] && locations[pre].idx >= locations[post].idx) {
+      issues.push({
+        type: "prereq",
+        pre,
+        post,
+        courseId: post,
+        message: `${locations[post].course.code} requires ${locations[pre].course.code} earlier in the plan.`
+      });
+    }
+  }
+  return issues;
+}
+
+function currentIssues() {
+  return listIssues(plan).map(x => x.message);
+}
+
+function validateMove(courseId, targetYear, targetQuarter) {
+  const found = findCourse(courseId, plan);
+  if (!found) return { ok: false, message: "Course not found." };
+
+  const targetQuarterCode = quarterCode[targetQuarter];
+  const allowed = found.course.offered || [];
+  if (!allowed.includes(targetQuarterCode)) {
+    return {
+      ok: false,
+      message: `${found.course.code} cannot be moved to ${targetQuarter}; it is only offered in ${allowed.join("/")}.`
+    };
+  }
+
+  const nextPlan = clonePlan(plan);
+  const located = findCourse(courseId, nextPlan);
+  const [course] = nextPlan[located.year][located.quarter].splice(located.idx, 1);
+  nextPlan[targetYear][targetQuarter].push(course);
+
+  const issues = listIssues(nextPlan);
+
+  if (issues.length > 0) {
+    const relevant = issues.filter(i => i.courseId === courseId || i.pre === courseId || i.post === courseId);
+    const shown = relevant.length > 0 ? relevant[0] : issues[0];
+    return { ok: false, message: shown.message };
+  }
+
+  return { ok: true, nextPlan };
+}
+
+function moveCourse(courseId, targetYear, targetQuarter) {
+  const verdict = validateMove(courseId, targetYear, targetQuarter);
+  if (!verdict.ok) {
+    lastMoveError = verdict.message;
+    render();
+    return;
+  }
+  plan = verdict.nextPlan;
+  lastMoveError = "";
+  render();
+}
+
+function matchesFilters(course) {
+  const s = searchText.trim().toLowerCase();
+  const searchOk = !s || course.code.toLowerCase().includes(s) || course.name.toLowerCase().includes(s);
+  const typeOk = filterType === "all" || course.type === filterType;
+  return searchOk && typeOk;
+}
+
+function renderStatus() {
+  const issues = currentIssues();
+  const el = document.getElementById("status");
+  let html = "";
+  if (lastMoveError) {
+    html += `<div class="banner move-error"><strong>Move blocked</strong><br>${lastMoveError}</div>`;
+  }
+  if (issues.length === 0) {
+    html += `<div class="banner ok"><strong>No current conflicts detected.</strong><br><span class="small">Quarter placements match listed offerings, and the current prerequisite rules are satisfied.</span></div>`;
+  } else {
+    html += `<div class="banner warn"><strong>Scheduling warnings</strong><br>${issues.map(x => "• " + x).join("<br>")}</div>`;
+  }
+  el.innerHTML = html;
+}
+function renderBank() {
+  const bank = document.getElementById("bank");
+  const count = document.getElementById("bankCount");
+  const visibleCatalog = courseCatalog.filter(matchesFilters);
+  count.textContent = `${unplacedCourses().length} unplaced`;
+  bank.innerHTML = "";
+
+  if (visibleCatalog.length === 0) {
+    bank.innerHTML = `<div class="empty">No matching courses in the catalog</div>`;
+    return;
+  }
+
+  visibleCatalog.forEach(course => {
+    const placed = isPlaced(course.id);
+    const item = document.createElement("div");
+    item.className = `bank-item ${placed ? "placed" : ""}`;
+    item.draggable = !placed;
+    if (!placed) {
+      item.addEventListener("dragstart", () => { draggingId = course.id; dragSource = "bank"; });
+      item.addEventListener("dragend", () => { draggingId = null; dragSource = null; });
+    }
+    item.innerHTML = `
+      <div class="code">${course.code}</div>
+      <div class="name">${course.name}</div>
+      <div class="meta">
+        <span>${course.units} units</span>
+        <span>${placed ? "Already placed" : "Available to add"}</span>
+      </div>
+    `;
+
+    const actions = document.createElement("div");
+    actions.className = "bank-actions";
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.textContent = placed ? "Already in plan" : "Add by drag/drop";
+    addBtn.disabled = placed;
+    actions.appendChild(addBtn);
+    item.appendChild(actions);
+    bank.appendChild(item);
+  });
+}
+
+
+function render() {
+  renderStatus();
+  renderBank();
+  const app = document.getElementById("app");
+  app.innerHTML = "";
+
+  for (const year of years) {
+    const rowHeader = document.createElement("div");
+    rowHeader.style.gridColumn = "1 / -1";
+    rowHeader.innerHTML = `<h2 class="col-title">${year}</h2>`;
+    app.appendChild(rowHeader);
+
+    for (const quarter of quarters) {
+      const panel = document.createElement("div");
+      panel.className = "panel";
+      panel.addEventListener("dragover", e => {
+        e.preventDefault();
+        panel.classList.add("drag-over");
+      });
+      panel.addEventListener("dragleave", () => panel.classList.remove("drag-over"));
+      panel.addEventListener("drop", e => {
+        e.preventDefault();
+        panel.classList.remove("drag-over");
+        if (draggingId) moveCourse(draggingId, year, quarter);
+        draggingId = null;
+      });
+
+      const header = document.createElement("div");
+      header.className = "panel-head";
+      header.innerHTML = `<span><strong>${year}</strong></span><span class="units">${units(plan[year][quarter])} units</span>`;
+      panel.appendChild(header);
+
+      const visible = plan[year][quarter].filter(matchesFilters);
+
+      if (visible.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = searchText || filterType !== "all" ? "No matching courses here" : "Drop a course here";
+        panel.appendChild(empty);
+      } else {
+        visible.forEach(course => {
+          const card = document.createElement("div");
+          card.className = "course";
+          card.dataset.type = course.type;
+          card.draggable = true;
+          card.addEventListener("dragstart", () => { draggingId = course.id; dragSource = "plan"; });
+          card.addEventListener("dragend", () => { draggingId = null; dragSource = null; });
+          card.innerHTML = `
+            <div class="code">${course.code}</div>
+            <div class="name">${course.name}</div>
+            <div class="meta">
+              <span>${course.units} units</span>
+              <span>Offered: ${course.offered.join("/")}</span>
+            </div>
+          `;
+          const removeBtn = document.createElement("button");
+          removeBtn.className = "remove-btn";
+          removeBtn.type = "button";
+          removeBtn.textContent = "Remove to course bank";
+          removeBtn.addEventListener("click", () => removeCourse(course.id));
+          card.appendChild(removeBtn);
+          panel.appendChild(card);
+        });
+      }
+
+      app.appendChild(panel);
+    }
+  }
+}
+
+document.getElementById("search").addEventListener("input", e => {
+  searchText = e.target.value;
+  render();
+});
+
+document.getElementById("filterType").addEventListener("change", e => {
+  filterType = e.target.value;
+  render();
+});
+
+document.getElementById("resetBtn").addEventListener("click", () => {
+  plan = buildDefaultPlan();
+  lastMoveError = "";
+  render();
+});
+
+document.getElementById("jsonBtn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({courseCatalog, prereqs, plan}, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "ucsd_beng_curriculum_planner.json";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+render();
+</script>
+</body>
+</html>
